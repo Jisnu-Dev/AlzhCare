@@ -983,29 +983,86 @@ Example:
                 </ThemedText>
               ) : (
                 <View style={styles.memoryItemsContainer}>
-                  {/* Raw memory display approach */}
-                  <View style={styles.rawMemoryDisplay}>
-                    <ThemedText style={styles.memoryRawTitle}>
-                      Memory Data:
-                    </ThemedText>
-                    
-                    <View style={styles.memoryTable}>
-                      {Object.entries(memoryContext).map(([key, value], index) => (
-                        <View key={index} style={[styles.memoryRow, index % 2 === 0 ? styles.evenRow : styles.oddRow]}>
-                          <ThemedText style={styles.memoryKey}>{key}</ThemedText>
-                          <ThemedText style={styles.memoryValueRaw} numberOfLines={2} ellipsizeMode="tail">
-                            {typeof value === 'object' 
-                              ? JSON.stringify(value).substring(0, 50) + (JSON.stringify(value).length > 50 ? '...' : '')
-                              : String(value)}
-                          </ThemedText>
-                        </View>
-                      ))}
-                    </View>
-                    
-                    <ThemedText style={styles.memoryTimestamp}>
-                      Last updated: {new Date(memoryContext.lastUpdated).toLocaleString()}
+                  {/* Debug info at the top */}
+                  <View style={styles.memoryDebugInfo}>
+                    <ThemedText style={styles.memoryDebugText}>
+                      Memory keys: {Object.keys(memoryContext).join(', ')}
                     </ThemedText>
                   </View>
+
+                  {memoryContext.userName && (
+                    <View style={styles.memoryItem}>
+                      <ThemedText style={styles.memoryLabel}>Name:</ThemedText>
+                      <ThemedText style={styles.memoryValue}>{memoryContext.userName}</ThemedText>
+                    </View>
+                  )}
+                  
+                  {memoryContext.userInterests && Array.isArray(memoryContext.userInterests) && memoryContext.userInterests.length > 0 && (
+                    <View style={styles.memoryItem}>
+                      <ThemedText style={styles.memoryLabel}>Interests:</ThemedText>
+                      <View>
+                        {memoryContext.userInterests.map((interest, index) => (
+                          <ThemedText key={index} style={styles.memoryValue}>• {interest}</ThemedText>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                  
+                  {memoryContext.importantDates && Array.isArray(memoryContext.importantDates) && memoryContext.importantDates.length > 0 && (
+                    <View style={styles.memoryItem}>
+                      <ThemedText style={styles.memoryLabel}>Important Dates:</ThemedText>
+                      <View>
+                        {memoryContext.importantDates.map((item, index) => (
+                          <ThemedText key={index} style={styles.memoryValue}>
+                            • {item.description}: {item.date}
+                          </ThemedText>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                  
+                  {memoryContext.preferences && typeof memoryContext.preferences === 'object' && Object.keys(memoryContext.preferences).length > 0 && (
+                    <View style={styles.memoryItem}>
+                      <ThemedText style={styles.memoryLabel}>Preferences:</ThemedText>
+                      <View>
+                        {Object.entries(memoryContext.preferences).map(([key, value], index) => (
+                          <ThemedText key={index} style={styles.memoryValue}>
+                            • {key}: {formatValueForDisplay(value)}
+                          </ThemedText>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                  
+                  {memoryContext.facts && typeof memoryContext.facts === 'object' && Object.keys(memoryContext.facts).length > 0 && (
+                    <View style={styles.memoryItem}>
+                      <ThemedText style={styles.memoryLabel}>Facts:</ThemedText>
+                      <View>
+                        {Object.entries(memoryContext.facts).map(([key, value], index) => (
+                          <ThemedText key={index} style={styles.memoryValue}>
+                            • {key}: {formatValueForDisplay(value)}
+                          </ThemedText>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                  
+                  {/* Display any other properties not explicitly handled */}
+                  {Object.entries(memoryContext)
+                    .filter(([key]) => !['userName', 'userInterests', 'importantDates', 'preferences', 'facts', 'lastUpdated'].includes(key))
+                    .map(([key, value], index) => (
+                      <View key={index} style={styles.memoryItem}>
+                        <ThemedText style={styles.memoryLabel}>{key}:</ThemedText>
+                        <ThemedText style={styles.memoryValue}>
+                          {formatValueForDisplay(value)}
+                        </ThemedText>
+                      </View>
+                    ))
+                  }
+                  
+                  <ThemedText style={styles.memoryTimestamp}>
+                    Last updated: {new Date(memoryContext.lastUpdated).toLocaleString()}
+                  </ThemedText>
                 </View>
               )}
             </ScrollView>
@@ -1028,19 +1085,6 @@ Example:
               <Ionicons name="code-outline" size={18} color="#fff" />
               <ThemedText style={styles.clearMemoryButtonText}>
                 Debug: Log Memory
-              </ThemedText>
-            </Pressable>
-            
-            {/* Raw JSON button */}
-            <Pressable 
-              onPress={() => {
-                alert(JSON.stringify(memoryContext, null, 2));
-              }}
-              style={[styles.clearMemoryButton, { marginTop: 8, backgroundColor: '#333' }]}
-            >
-              <Ionicons name="document-text-outline" size={18} color="#fff" />
-              <ThemedText style={styles.clearMemoryButtonText}>
-                Show Raw JSON
               </ThemedText>
             </Pressable>
           </View>
@@ -1134,11 +1178,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   timestamp: {
-    fontSize: 12,
+    fontSize: 10,
     color: 'rgba(255, 255, 255, 0.6)',
     alignSelf: 'flex-end',
-    marginTop: 15,
-    marginBottom: 5,
+    marginTop: 4,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -1363,46 +1406,40 @@ const styles = StyleSheet.create({
   memoryItemsContainer: {
     flex: 1,
   },
-  rawMemoryDisplay: {
+  memoryDebugInfo: {
     padding: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#333',
     marginBottom: 15,
   },
-  memoryRawTitle: {
+  memoryDebugText: {
+    color: '#fff',
+    fontSize: 12,
+  },
+  memoryItem: {
+    marginBottom: 15,
+    padding: 10,
+    backgroundColor: '#222',
+    borderRadius: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#007AFF',
+  },
+  memoryLabel: {
     fontSize: 16,
     fontWeight: '600',
     color: '#fff',
-    marginBottom: 10,
+    marginBottom: 8,
   },
-  memoryTable: {
-    flexDirection: 'column',
-    borderWidth: 1,
-    borderColor: '#333',
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  memoryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#333',
-  },
-  memoryKey: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#fff',
-    flex: 1,
-    marginRight: 10,
-  },
-  memoryValueRaw: {
-    fontSize: 14,
+  memoryValue: {
     color: '#eee',
-    flex: 2,
+    fontSize: 14,
+    marginBottom: 4,
+  },
+  memoryTimestamp: {
+    color: '#888',
+    fontSize: 12,
     textAlign: 'right',
+    marginTop: 15,
   },
   clearMemoryButton: {
     flexDirection: 'row',
@@ -1417,18 +1454,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginLeft: 10,
-  },
-  evenRow: {
-    backgroundColor: 'rgba(0, 122, 255, 0.1)',
-  },
-  oddRow: {
-    backgroundColor: '#1A1A1A',
-  },
-  memoryTimestamp: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.6)',
-    alignSelf: 'flex-end',
-    marginTop: 15,
-    marginBottom: 5,
   },
 }); 
