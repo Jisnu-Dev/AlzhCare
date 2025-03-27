@@ -1,0 +1,15 @@
+{
+  "userName": "Demo User",
+  "userInterests": ["technology", "AI", "music"],
+  "importantDates": [
+    {
+      "description": "Birthday",
+      "date": "01/01/1990"
+    }
+  ],
+  "facts": {
+    "location": "New York",
+    "job": "Software Developer"
+  },
+  "lastUpdated": 1715098142000
+} 

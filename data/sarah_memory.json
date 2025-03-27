@@ -1,0 +1,19 @@
+{
+  "userName": "Sarah Johnson",
+  "userInterests": ["yoga", "travel", "reading"],
+  "importantDates": [
+    {
+      "description": "Trip to Paris",
+      "date": "09/10/2022"
+    }
+  ],
+  "preferences": {
+    "language": "English",
+    "units": "metric"
+  },
+  "facts": {
+    "hometown": "Chicago",
+    "occupation": "Designer"
+  },
+  "lastUpdated": 1715098142000
+} 
