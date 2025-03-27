@@ -1,5 +1,10 @@
 {
   "dependencies": {
-    "expo-linear-gradient": "^14.0.2"
+    "expo-linear-gradient": "^14.0.2",
+    "react-native-fs": "^2.20.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3",
+    "@types/react": "~18.3.12"
   }
 }
