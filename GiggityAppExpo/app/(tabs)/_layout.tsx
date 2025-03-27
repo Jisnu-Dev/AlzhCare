@@ -16,6 +16,7 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
+        headerShown: false,
         tabBarStyle: {
           height: 75,
           paddingBottom: 10,
