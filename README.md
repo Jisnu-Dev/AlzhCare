@@ -102,9 +102,7 @@ capabilities, feel free to open an issue first to discuss what you would like to
 3. Commit your changes with clear messages.
 4. Push to your fork and open a pull request.
 
-## Contact
-Created and maintained by **[Your Name]** – feel free to reach out via
-**email@example.com** or connect on [LinkedIn](https://www.linkedin.com/).
+
 
 ---
 
