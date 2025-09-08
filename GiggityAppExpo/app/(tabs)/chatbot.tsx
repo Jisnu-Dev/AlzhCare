@@ -1,9 +1,14 @@
-import { StyleSheet, TextInput, FlatList, KeyboardAvoidingView, Platform, Pressable, View, ScrollView, Animated, Modal } from 'react-native';
+import { StyleSheet, TextInput, FlatList, KeyboardAvoidingView, Platform, Pressable, View, ScrollView, Animated, Modal, Dimensions, Keyboard } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { useState, useEffect, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+const isSmallScreen = screenWidth < 375;
+const isLargeScreen = screenWidth > 414;
 
 type Message = {
   id: string;
@@ -35,6 +40,7 @@ export default function ChatBotScreen() {
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showChatList, setShowChatList] = useState(false);
+  const insets = useSafeAreaInsets();
   // Global memory context for the chatbot
   const [memoryContext, setMemoryContext] = useState<MemoryContext>({
     lastUpdated: Date.now()
@@ -62,9 +68,13 @@ export default function ChatBotScreen() {
     }
   }, [chats]);
 
-  // Save memory context whenever it changes
+  // Save memory context whenever it changes (with debounce)
   useEffect(() => {
-    saveMemoryContext();
+    const timeoutId = setTimeout(() => {
+      saveMemoryContext();
+    }, 500); // Debounce for 500ms to avoid excessive saves
+
+    return () => clearTimeout(timeoutId);
   }, [memoryContext]);
 
   useEffect(() => {
@@ -97,6 +107,27 @@ export default function ChatBotScreen() {
       // Stop the animation when a chat is active
       arrowAnimation.setValue(0);
     }
+  }, [activeChat]);
+
+  // Handle keyboard events for better UX
+  useEffect(() => {
+    const keyboardDidShowListener = Keyboard.addListener('keyboardDidShow', () => {
+      // Auto-scroll to bottom when keyboard shows
+      if (activeChat && activeChat.messages.length > 0) {
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      }
+    });
+
+    const keyboardDidHideListener = Keyboard.addListener('keyboardDidHide', () => {
+      // Optional: handle keyboard hide if needed
+    });
+
+    return () => {
+      keyboardDidShowListener?.remove();
+      keyboardDidHideListener?.remove();
+    };
   }, [activeChat]);
 
   // Debug memory context when modal opens
@@ -341,7 +372,7 @@ export default function ChatBotScreen() {
                     text: `
 You are a friendly, conversational assistant named Giggity. Your goal is to be helpful, friendly, and to remember important details about the user.
 
-MEMORY CONTEXT (important information about the user to remember):
+CURRENT MEMORY CONTEXT (what I already know about the user):
 ${JSON.stringify(memoryContext, null, 2)}
 
 CONVERSATION HISTORY:
@@ -350,20 +381,39 @@ ${activeChat?.messages.map(msg => `${msg.sender === 'user' ? 'User' : 'Assistant
 USER INPUT:
 ${textToSend}
 
-INSTRUCTIONS:
-1. Respond naturally to the user's message.
-2. If you learn new information about the user, remember it in your memory.
-3. IMPORTANT: Return your response in JSON format with two fields:
-   - "response": Your friendly response to show the user
-   - "memory_update": JSON object with any new information to add to memory context (or empty if nothing new)
+CRITICAL INSTRUCTIONS:
+1. Respond naturally and helpfully to the user's message.
+2. ALWAYS look for new personal information to remember: names, interests, preferences, important dates, facts about their life.
+3. MANDATORY: You MUST return ONLY valid JSON with exactly these two fields:
+   - "response": Your conversational response to the user
+   - "memory_update": Object with NEW information to remember (use {} if nothing new)
 
-Example:
+MEMORY CATEGORIES TO TRACK:
+- userName: Their name
+- userInterests: Array of hobbies/interests 
+- importantDates: Array of {description, date} objects
+- preferences: Object of their preferences
+- facts: Object of facts about them
+
+VALID JSON EXAMPLES:
 {
-  "response": "Nice to meet you, John! I'll remember that you like hiking.",
+  "response": "Nice to meet you, John! I'll remember that you like hiking and cooking.",
   "memory_update": {
     "userName": "John",
-    "userInterests": ["hiking"]
+    "userInterests": ["hiking", "cooking"]
   }
+}
+
+{
+  "response": "That's great! I'll remember your birthday.",
+  "memory_update": {
+    "importantDates": [{"description": "Birthday", "date": "March 15th"}]
+  }
+}
+
+{
+  "response": "I understand your question about the weather.",
+  "memory_update": {}
 }
 ` 
                   }
@@ -713,9 +763,11 @@ Example:
   };
 
   // Save memory context to AsyncStorage
-  const saveMemoryContext = async () => {
+  const saveMemoryContext = async (contextToSave?: MemoryContext) => {
     try {
-      await AsyncStorage.setItem('memory_context', JSON.stringify(memoryContext));
+      const dataToSave = contextToSave || memoryContext;
+      await AsyncStorage.setItem('memory_context', JSON.stringify(dataToSave));
+      console.log('Memory context saved successfully:', JSON.stringify(dataToSave));
     } catch (error) {
       console.log('Failed to save memory context:', error);
     }
@@ -725,22 +777,48 @@ Example:
   const updateMemoryContext = (newInfo: Partial<MemoryContext>) => {
     console.log('Updating memory context with:', JSON.stringify(newInfo));
     setMemoryContext(prev => {
-      const updated = {
-        ...prev,
-        ...newInfo,
-        lastUpdated: Date.now()
-      };
+      const updated = { ...prev };
+      
+      // Merge arrays instead of overwriting
+      Object.keys(newInfo).forEach(key => {
+        if (key === 'lastUpdated') return; // Skip lastUpdated
+        
+        const newValue = newInfo[key as keyof MemoryContext];
+        const prevValue = prev[key as keyof MemoryContext];
+        
+        if (Array.isArray(newValue) && Array.isArray(prevValue)) {
+          // Merge arrays and remove duplicates
+          (updated as any)[key] = [...new Set([...prevValue, ...newValue])];
+        } else if (typeof newValue === 'object' && newValue !== null && typeof prevValue === 'object' && prevValue !== null) {
+          // Merge objects
+          (updated as any)[key] = { ...prevValue, ...newValue };
+        } else {
+          // Replace primitive values
+          (updated as any)[key] = newValue;
+        }
+      });
+      
+      updated.lastUpdated = Date.now();
+      
+      console.log('Previous memory context:', JSON.stringify(prev));
       console.log('New memory context:', JSON.stringify(updated));
+      
+      // Save immediately after updating
+      setTimeout(() => {
+        saveMemoryContext(updated);
+      }, 100);
+      
       return updated;
     });
   };
 
   // Function to clear memory context
-  const clearMemoryContext = () => {
-    setMemoryContext({
-      lastUpdated: Date.now()
-    });
+  const clearMemoryContext = async () => {
+    const clearedContext = { lastUpdated: Date.now() };
+    setMemoryContext(clearedContext);
+    await saveMemoryContext(clearedContext);
     setShowMemoryModal(false);
+    console.log('Memory context cleared and saved');
   };
 
   // Format complex objects for display
@@ -766,7 +844,7 @@ Example:
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedView style={styles.header}>
+      <ThemedView style={[styles.header, { paddingTop: insets.top + 8 }]}>
         {activeChat ? (
           <Pressable 
             style={styles.chatSelector}
@@ -918,17 +996,19 @@ Example:
       
       {/* Always show the input bar, regardless of whether a chat exists */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={80}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+        style={styles.keyboardAvoidingView}
       >
-        <ThemedView style={styles.inputContainer}>
+        <ThemedView style={[styles.inputContainer, { paddingBottom: Math.max(12, insets.bottom + 8) }]}>
           <TextInput
             style={styles.input}
             value={inputText}
             onChangeText={setInputText}
             placeholder={activeChat ? "Type a message..." : "Type to start a new chat..."}
-            placeholderTextColor="#666"
+            placeholderTextColor="#6c757d"
             multiline
+            textAlignVertical="top"
           />
           <Pressable 
             onPress={handleSendButtonPress}
@@ -978,15 +1058,23 @@ Example:
             
             <ScrollView style={styles.memoryContent}>
               {Object.keys(memoryContext).length <= 1 ? (
-                <ThemedText style={styles.emptyMemoryText}>
-                  No memory stored yet. Chat with the bot to build its memory.
-                </ThemedText>
+                <View>
+                  <ThemedText style={styles.emptyMemoryText}>
+                    No memory stored yet. Chat with the bot to build its memory.
+                  </ThemedText>
+                  <ThemedText style={styles.memoryHintText}>
+                    Start a conversation and tell the bot about yourself - your name, interests, important dates, or preferences. The bot will remember this information for future conversations.
+                  </ThemedText>
+                </View>
               ) : (
                 <View style={styles.memoryItemsContainer}>
-                  {/* Debug info at the top */}
-                  <View style={styles.memoryDebugInfo}>
-                    <ThemedText style={styles.memoryDebugText}>
-                      Memory keys: {Object.keys(memoryContext).join(', ')}
+                  {/* Summary at the top */}
+                  <View style={styles.memorySummary}>
+                    <ThemedText style={styles.memorySummaryTitle}>
+                      📋 Memory Summary
+                    </ThemedText>
+                    <ThemedText style={styles.memorySummaryText}>
+                      {Object.keys(memoryContext).length - 1} items stored • Last updated: {new Date(memoryContext.lastUpdated).toLocaleDateString()}
                     </ThemedText>
                   </View>
 
@@ -1059,6 +1147,16 @@ Example:
                       </View>
                     ))
                   }
+
+                  {/* Complete Memory Dump for debugging */}
+                  <View style={styles.memoryItem}>
+                    <ThemedText style={styles.memoryLabel}>🔍 Complete Memory Data:</ThemedText>
+                    <ScrollView style={styles.memoryJsonContainer} horizontal={true}>
+                      <ThemedText style={styles.memoryJsonText}>
+                        {JSON.stringify(memoryContext, null, 2)}
+                      </ThemedText>
+                    </ScrollView>
+                  </View>
                   
                   <ThemedText style={styles.memoryTimestamp}>
                     Last updated: {new Date(memoryContext.lastUpdated).toLocaleString()}
@@ -1067,26 +1165,63 @@ Example:
               )}
             </ScrollView>
             
-            <Pressable 
-              onPress={clearMemoryContext}
-              style={styles.clearMemoryButton}
-            >
-              <Ionicons name="trash-outline" size={18} color="#fff" />
-              <ThemedText style={styles.clearMemoryButtonText}>
-                Clear Memory
-              </ThemedText>
-            </Pressable>
+            <View style={styles.memoryButtonsContainer}>
+              <Pressable 
+                onPress={loadMemoryContext}
+                style={[styles.memoryActionButton, { backgroundColor: '#3498db' }]}
+              >
+                <Ionicons name="refresh-outline" size={18} color="#fff" />
+                <ThemedText style={styles.memoryActionButtonText}>
+                  Refresh Memory
+                </ThemedText>
+              </Pressable>
+              
+              <Pressable 
+                onPress={clearMemoryContext}
+                style={[styles.memoryActionButton, { backgroundColor: '#e74c3c' }]}
+              >
+                <Ionicons name="trash-outline" size={18} color="#fff" />
+                <ThemedText style={styles.memoryActionButtonText}>
+                  Clear Memory
+                </ThemedText>
+              </Pressable>
+            </View>
             
-            {/* Debug button */}
-            <Pressable 
-              onPress={() => console.log('FULL MEMORY CONTEXT:', JSON.stringify(memoryContext, null, 2))}
-              style={[styles.clearMemoryButton, { marginTop: 8, backgroundColor: '#555' }]}
-            >
-              <Ionicons name="code-outline" size={18} color="#fff" />
-              <ThemedText style={styles.clearMemoryButtonText}>
-                Debug: Log Memory
-              </ThemedText>
-            </Pressable>
+            {/* Test and Debug buttons */}
+            <View style={styles.memoryButtonsContainer}>
+              <Pressable 
+                onPress={() => {
+                  // Test memory update
+                  const testMemory = {
+                    userName: "Test User",
+                    userInterests: ["testing", "debugging"],
+                    facts: { testFact: "This is a test fact" }
+                  };
+                  updateMemoryContext(testMemory);
+                  console.log('Test memory update applied');
+                }}
+                style={[styles.memoryActionButton, { backgroundColor: '#f39c12' }]}
+              >
+                <Ionicons name="flask-outline" size={18} color="#fff" />
+                <ThemedText style={styles.memoryActionButtonText}>
+                  Test Memory
+                </ThemedText>
+              </Pressable>
+              
+              <Pressable 
+                onPress={() => {
+                  console.log('FULL MEMORY CONTEXT:', JSON.stringify(memoryContext, null, 2));
+                  console.log('MEMORY KEYS:', Object.keys(memoryContext));
+                  console.log('MEMORY ENTRIES:', Object.entries(memoryContext));
+                }}
+                style={[styles.memoryActionButton, { backgroundColor: '#95a5a6' }]}
+              >
+                <Ionicons name="code-outline" size={18} color="#fff" />
+                <ThemedText style={styles.memoryActionButtonText}>
+                  Debug Log
+                </ThemedText>
+              </Pressable>
+            </View>
           </View>
         </View>
       </Modal>
@@ -1097,47 +1232,62 @@ Example:
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#121212',
+    backgroundColor: '#f8f9fa',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
-    paddingTop: 16,
-    backgroundColor: '#121212',
+    paddingHorizontal: Math.max(20, screenWidth * 0.05),
+    paddingBottom: 16,
+    backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#e9ecef',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
+    elevation: 5,
     zIndex: 2,
   },
   title: {
-    fontSize: 16,
+    fontSize: isSmallScreen ? 14 : 16,
     fontWeight: '600',
-    color: '#fff',
+    color: '#2c3e50',
     marginRight: 6,
     marginLeft: 8,
-    maxWidth: 180,
+    maxWidth: screenWidth * 0.5,
   },
   chatSelector: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#222',
+    backgroundColor: '#f8f9fa',
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   chatIcon: {
     marginRight: 2,
+    color: '#6c757d',
   },
   headerButtons: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   headerButton: {
-    padding: 6,
-    borderRadius: 4,
-    backgroundColor: '#222',
+    padding: 8,
+    borderRadius: 20,
+    backgroundColor: '#f8f9fa',
     marginLeft: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 44,
+    minHeight: 44,
   },
   contentContainer: {
     flex: 1,
@@ -1151,68 +1301,84 @@ const styles = StyleSheet.create({
   },
   messagesListContent: {
     padding: 12,
-    paddingBottom: 16,
+    paddingBottom: 80, // Extra padding to ensure messages don't get covered by input
   },
   messageRow: {
     marginBottom: 12,
   },
   messageContainer: {
-    padding: 12,
+    padding: isSmallScreen ? 10 : 12,
     borderRadius: 8,
-    maxWidth: '80%',
+    maxWidth: screenWidth * 0.8,
   },
   userMessage: {
     alignSelf: 'flex-end',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#3498db',
   },
   botMessage: {
     alignSelf: 'flex-start',
-    backgroundColor: '#222',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   userMessageText: {
     color: '#fff',
-    fontSize: 15,
+    fontSize: isSmallScreen ? 14 : 15,
+    lineHeight: isSmallScreen ? 20 : 22,
   },
   botMessageText: {
-    color: '#eee',
-    fontSize: 15,
+    color: '#2c3e50',
+    fontSize: isSmallScreen ? 14 : 15,
+    lineHeight: isSmallScreen ? 20 : 22,
   },
   timestamp: {
     fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#6c757d',
     alignSelf: 'flex-end',
     marginTop: 4,
   },
   inputContainer: {
     flexDirection: 'row',
-    padding: 12,
+    paddingHorizontal: Math.max(20, screenWidth * 0.05),
+    paddingVertical: 12,
     alignItems: 'center',
-    backgroundColor: '#1A1A1A',
+    backgroundColor: '#ffffff',
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#e9ecef',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: -2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
+    elevation: 5,
     zIndex: 2,
   },
   input: {
     flex: 1,
-    backgroundColor: '#222',
+    backgroundColor: '#f8f9fa',
     borderRadius: 18,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    maxHeight: 100,
-    color: '#eee',
-    fontSize: 15,
+    paddingVertical: isSmallScreen ? 8 : 10,
+    minHeight: 40,
+    maxHeight: screenHeight * 0.15,
+    color: '#2c3e50',
+    fontSize: isSmallScreen ? 14 : 15,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   sendButton: {
     marginLeft: 8,
-    backgroundColor: '#007AFF',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    backgroundColor: '#3498db',
+    width: isSmallScreen ? 32 : 36,
+    height: isSmallScreen ? 32 : 36,
+    borderRadius: isSmallScreen ? 16 : 18,
     justifyContent: 'center',
     alignItems: 'center',
   },
   disabledButton: {
-    backgroundColor: '#444',
+    backgroundColor: '#95a5a6',
   },
   loadingDots: {
     color: '#fff',
@@ -1223,19 +1389,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
+    backgroundColor: '#f8f9fa',
   },
   emptyStateIcon: {
     marginBottom: 20,
     opacity: 0.7,
+    color: '#6c757d',
   },
   emptyStateText: {
-    color: '#888',
+    color: '#2c3e50',
     fontSize: 22,
     fontWeight: '600',
     marginBottom: 12,
   },
   emptyStateSubText: {
-    color: '#666',
+    color: '#6c757d',
     fontSize: 16,
     textAlign: 'center',
     marginBottom: 30,
@@ -1243,11 +1411,18 @@ const styles = StyleSheet.create({
   newChatPrimaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#3498db',
     paddingVertical: 16,
     paddingHorizontal: 28,
     borderRadius: 28,
     elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
   },
   newChatPrimaryButtonText: {
     color: '#fff',
@@ -1265,15 +1440,23 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   chatListDrawer: {
-    width: 280,
-    backgroundColor: '#1A1A1A',
+    width: Math.min(screenWidth * 0.75, 300),
+    backgroundColor: '#ffffff',
     height: '100%',
     position: 'absolute',
     left: 0,
     top: 0,
     zIndex: 2,
     borderRightWidth: 1,
-    borderRightColor: '#333',
+    borderRightColor: '#e9ecef',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 2,
+      height: 0,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
+    elevation: 5,
   },
   chatListHeader: {
     flexDirection: 'row',
@@ -1282,17 +1465,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#e9ecef',
+    backgroundColor: '#f8f9fa',
   },
   chatListTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#fff',
+    color: '#2c3e50',
   },
   newChatButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#3498db',
     paddingVertical: 4,
     paddingHorizontal: 10,
     borderRadius: 14,
@@ -1312,22 +1496,22 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#e9ecef',
   },
   activeChatItem: {
-    backgroundColor: '#222',
+    backgroundColor: '#f8f9fa',
   },
   chatItemContent: {
     flex: 1,
   },
   chatItemTitle: {
     fontSize: 14,
-    color: '#fff',
+    color: '#2c3e50',
     marginBottom: 4,
   },
   chatItemDate: {
     fontSize: 11,
-    color: '#888',
+    color: '#6c757d',
   },
   chatItemDelete: {
     padding: 8,
@@ -1335,12 +1519,12 @@ const styles = StyleSheet.create({
   noChatText: {
     textAlign: 'center',
     padding: 20,
-    color: '#888',
+    color: '#6c757d',
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '600',
-    color: '#fff',
+    color: '#2c3e50',
     textAlign: 'left',
   },
   emptyHeaderLeft: {
@@ -1351,10 +1535,18 @@ const styles = StyleSheet.create({
   headerCreateButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#3498db',
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 16,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
   },
   headerCreateButtonText: {
     color: '#fff',
@@ -1375,31 +1567,44 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
   },
   memoryModal: {
-    backgroundColor: '#1A1A1A',
+    backgroundColor: '#ffffff',
     padding: 20,
     borderRadius: 20,
     width: '80%',
     maxHeight: '80%',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 8,
   },
   memoryModalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e9ecef',
   },
   memoryModalTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#fff',
+    color: '#2c3e50',
   },
   closeModalButton: {
     padding: 8,
+    backgroundColor: '#3498db',
+    borderRadius: 20,
   },
   memoryContent: {
     flex: 1,
   },
   emptyMemoryText: {
-    color: '#888',
+    color: '#6c757d',
     fontSize: 16,
     textAlign: 'center',
   },
@@ -1409,34 +1614,38 @@ const styles = StyleSheet.create({
   memoryDebugInfo: {
     padding: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#e9ecef',
     marginBottom: 15,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
   },
   memoryDebugText: {
-    color: '#fff',
+    color: '#6c757d',
     fontSize: 12,
   },
   memoryItem: {
     marginBottom: 15,
-    padding: 10,
-    backgroundColor: '#222',
+    padding: 12,
+    backgroundColor: '#f8f9fa',
     borderRadius: 8,
     borderLeftWidth: 3,
-    borderLeftColor: '#007AFF',
+    borderLeftColor: '#3498db',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   memoryLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#fff',
+    color: '#2c3e50',
     marginBottom: 8,
   },
   memoryValue: {
-    color: '#eee',
+    color: '#495057',
     fontSize: 14,
     marginBottom: 4,
   },
   memoryTimestamp: {
-    color: '#888',
+    color: '#6c757d',
     fontSize: 12,
     textAlign: 'right',
     marginTop: 15,
@@ -1444,15 +1653,96 @@ const styles = StyleSheet.create({
   clearMemoryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#e74c3c',
     padding: 12,
     borderRadius: 16,
     marginTop: 10,
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
+    elevation: 3,
   },
   clearMemoryButtonText: {
     color: '#fff',
     fontSize: 14,
     fontWeight: '600',
     marginLeft: 10,
+  },
+  keyboardAvoidingView: {
+    flex: 0,
+  },
+  memoryHintText: {
+    color: '#6c757d',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 10,
+    lineHeight: 20,
+    paddingHorizontal: 10,
+  },
+  memorySummary: {
+    backgroundColor: '#e3f2fd',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 15,
+    borderLeftWidth: 3,
+    borderLeftColor: '#2196f3',
+  },
+  memorySummaryTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1976d2',
+    marginBottom: 4,
+  },
+  memorySummaryText: {
+    fontSize: 12,
+    color: '#424242',
+  },
+  memoryJsonContainer: {
+    backgroundColor: '#f5f5f5',
+    borderRadius: 4,
+    padding: 8,
+    marginTop: 8,
+    maxHeight: 120,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  memoryJsonText: {
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 10,
+    color: '#424242',
+    lineHeight: 14,
+  },
+  memoryButtonsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 15,
+    gap: 10,
+  },
+  memoryActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 8,
+    flex: 1,
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
+    elevation: 3,
+  },
+  memoryActionButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 8,
   },
 }); 

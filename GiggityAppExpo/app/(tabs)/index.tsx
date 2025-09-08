@@ -1,51 +1,45 @@
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, Dimensions, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { HomeSections } from '../home/components/HomeSections';
 import { Ionicons } from '@expo/vector-icons';
-import { useState, useRef } from 'react';
-import { Animated } from 'react-native';
+
+const { width: screenWidth } = Dimensions.get('window');
+const isSmallScreen = screenWidth < 375;
+const isLargeScreen = screenWidth > 414;
 
 export default function HomeScreen() {
-  const [showMenu, setShowMenu] = useState(false);
-  const menuWidth = useRef(new Animated.Value(0)).current;
-
-  const toggleMenu = () => {
-    setShowMenu(!showMenu);
-    Animated.timing(menuWidth, {
-      toValue: showMenu ? 0 : 250,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
-  };
+  const insets = useSafeAreaInsets();
 
   return (
     <ThemedView style={styles.container}>
-      <View style={styles.headerContainer}>
-        <ThemedText type="title" style={styles.title}>GunduApp</ThemedText>
-        <TouchableOpacity 
-          style={styles.menuButton}
-          onPress={toggleMenu}
-        >
-          <Ionicons name="menu" size={24} color="#666" />
-        </TouchableOpacity>
+      {/* Header */}
+      <View style={[styles.headerContainer, { paddingTop: insets.top + 16 }]}>
+        <View style={styles.headerContent}>
+          <View style={styles.welcomeSection}>
+            <ThemedText style={styles.welcomeText}>Welcome back</ThemedText>
+            <ThemedText type="title" style={styles.appTitle}>AlzhCare</ThemedText>
+          </View>
+          <View style={styles.headerIcons}>
+            <TouchableOpacity style={styles.iconButton}>
+              <Ionicons name="notifications-outline" size={24} color="#666" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.iconButton}>
+              <Ionicons name="person-circle-outline" size={28} color="#666" />
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
       
-      {/* Side Menu */}
-      <Animated.View style={[styles.sideMenu, { width: menuWidth }]}>
-        <View style={styles.menuHeader}>
-          <ThemedText style={styles.menuHeaderText}>Menu</ThemedText>
-          <TouchableOpacity onPress={toggleMenu} style={styles.closeButton}>
-            <Ionicons name="close" size={24} color="#ffffff" />
-          </TouchableOpacity>
-        </View>
-        <TouchableOpacity style={styles.menuItem}>
-          <Ionicons name="settings-outline" size={22} color="#ffffff" />
-          <ThemedText style={styles.menuItemText}>Settings</ThemedText>
-        </TouchableOpacity>
-      </Animated.View>
-      
-      <HomeSections />
+      {/* Main Content */}
+      <ScrollView 
+        style={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <HomeSections />
+      </ScrollView>
     </ThemedView>
   );
 }
@@ -53,61 +47,61 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
-    position: 'relative',
+    backgroundColor: '#f8f9fa',
   },
   headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 65,
-    marginBottom: 20,
-  },
-  title: {
-    flex: 1,
-  },
-  menuButton: {
-    padding: 8,
-  },
-  sideMenu: {
-    position: 'absolute',
-    right: 0,
-    top: 65,
-    bottom: 0,
-    backgroundColor: '#1a1a1a',
-    borderLeftWidth: 1,
-    borderLeftColor: '#333333',
-    zIndex: 5,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e9ecef',
     shadowColor: '#000',
-    shadowOffset: { width: -2, height: 0 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
     elevation: 5,
   },
-  menuHeader: {
+  headerContent: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#333333',
+    paddingHorizontal: Math.max(20, screenWidth * 0.05),
+    paddingBottom: 16,
   },
-  menuHeaderText: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#ffffff',
+  welcomeSection: {
+    flex: 1,
   },
-  closeButton: {
-    padding: 8,
+  welcomeText: {
+    fontSize: isSmallScreen ? 14 : 16,
+    color: '#6c757d',
+    marginBottom: 4,
   },
-  menuItem: {
+  appTitle: {
+    fontSize: isSmallScreen ? 24 : isLargeScreen ? 32 : 28,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+  },
+  headerIcons: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
+    gap: 12,
   },
-  menuItemText: {
-    marginLeft: 12,
-    fontSize: 16,
-    color: '#ffffff',
+  iconButton: {
+    padding: 8,
+    borderRadius: 20,
+    backgroundColor: '#f8f9fa',
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 44,
+    minHeight: 44,
+  },
+  scrollContainer: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: Math.max(20, screenWidth * 0.05),
+    paddingTop: 20,
+    paddingBottom: 100, // Extra padding for tab bar
   },
 });

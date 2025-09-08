@@ -1,21 +1,31 @@
 {
   "expo": {
-    "name": "GiggityAppExpo",
-    "slug": "GiggityAppExpo",
+    "name": "AlzhCare",
+    "slug": "alzhcare",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "myapp",
+    "scheme": "alzhcare",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "requireFullScreen": false,
+      "userInterfaceStyle": "automatic"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
-      }
+      },
+      "softwareKeyboardLayoutMode": "pan",
+      "navigationBar": {
+        "visible": "leanback"
+      },
+      "package": "com.anonymous.alzhcare"
     },
     "web": {
       "bundler": "metro",

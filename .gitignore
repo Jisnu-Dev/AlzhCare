@@ -1,1 +1,73 @@
-node_modules
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python virtual environment
+face_recognition_server/venv/
+face_recognition_server/__pycache__/
+face_recognition_server/*.pyc
+face_recognition_server/*.pyo
+face_recognition_server/*.pyd
+face_recognition_server/.Python
+face_recognition_server/env/
+face_recognition_server/venv/
+face_recognition_server/.venv/
+
+voice_transcription_server/venv/
+voice_transcription_server/__pycache__/
+voice_transcription_server/*.pyc
+voice_transcription_server/*.pyo
+voice_transcription_server/*.pyd
+voice_transcription_server/.Python
+voice_transcription_server/env/
+voice_transcription_server/.venv/
+
+# Expo
+.expo/
+.expo-shared/
+web-build/
+dist/
+
+# React Native
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Face recognition data (optional - add if you don't want to track face data)
+face_recognition_server/face_data/images/
+face_recognition_server/face_data/embeddings.index
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Build outputs
+build/
+dist/
+out/

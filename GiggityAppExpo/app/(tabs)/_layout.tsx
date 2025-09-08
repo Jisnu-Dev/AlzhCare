@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform } from 'react-native';
+import { Platform, Dimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/HapticTab';
 import { IconSymbol } from '@/components/ui/IconSymbol';
@@ -10,49 +11,128 @@ import { useColorScheme } from '@/hooks/useColorScheme';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 
+const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+const isSmallScreen = screenWidth < 375;
+const isLargeScreen = screenWidth > 414;
+
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const insets = useSafeAreaInsets();
+
+  // Responsive sizing based on screen dimensions
+  const tabBarHeight = Math.max(70 + insets.bottom, isSmallScreen ? 75 : 85);
+  const iconSize = isSmallScreen ? 22 : isLargeScreen ? 26 : 24;
+  const fontSize = isSmallScreen ? 11 : isLargeScreen ? 13 : 12;
+  const paddingBottom = Math.max(insets.bottom + 8, 12);
+  const paddingTop = 12;
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          height: 75,
-          paddingBottom: 10,
+          height: tabBarHeight,
+          paddingBottom,
+          paddingTop,
+          backgroundColor: '#ffffff',
+          borderTopWidth: 1,
+          borderTopColor: '#e9ecef',
+          shadowColor: '#000',
+          shadowOffset: {
+            width: 0,
+            height: -2,
+          },
+          shadowOpacity: 0.1,
+          shadowRadius: 3,
+          elevation: 5,
         },
         tabBarLabelStyle: {
-          fontSize: 18,
+          fontSize,
           fontWeight: '600',
-          paddingBottom: 5,
+          marginTop: 6,
+          marginBottom: 2,
         },
         tabBarIconStyle: {
-          width: 32,
-          height: 32,
-          marginTop: 5,
+          marginBottom: 2,
         },
-        tabBarActiveTintColor: colorScheme === 'dark' ? '#fff' : '#000',
-        tabBarInactiveTintColor: colorScheme === 'dark' ? '#666' : '#999',
+        tabBarItemStyle: {
+          paddingVertical: 4,
+        },
+        tabBarActiveTintColor: '#3498db',
+        tabBarInactiveTintColor: '#6c757d',
+        tabBarAllowFontScaling: false,
+        tabBarHideOnKeyboard: true,
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => <ThemedText style={{ color, fontSize: 24 }}>🏠</ThemedText>,
+          tabBarIcon: ({ color, focused }) => (
+            <View style={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: iconSize + 12,
+              height: iconSize + 12,
+              borderRadius: (iconSize + 12) / 2,
+              backgroundColor: focused ? color + '15' : 'transparent',
+            }}>
+              <IconSymbol 
+                name={focused ? 'house.fill' : 'house'} 
+                size={iconSize} 
+                color={color} 
+              />
+            </View>
+          ),
         }}
       />
       <Tabs.Screen
-        name="journal"
+        name="facerecognition"
         options={{
-          title: 'Journal',
-          tabBarIcon: ({ color }) => <ThemedText style={{ color, fontSize: 24 }}>📔</ThemedText>,
+          title: 'Faces',
+          tabBarIcon: ({ color, focused }) => (
+            <View style={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: iconSize + 12,
+              height: iconSize + 12,
+              borderRadius: (iconSize + 12) / 2,
+              backgroundColor: focused ? color + '15' : 'transparent',
+            }}>
+              <IconSymbol 
+                name={focused ? 'person.crop.circle.fill' : 'person.crop.circle'} 
+                size={iconSize} 
+                color={color} 
+              />
+            </View>
+          ),
         }}
       />
       <Tabs.Screen
         name="chatbot"
         options={{
-          title: 'ChatBot',
-          tabBarIcon: ({ color }) => <ThemedText style={{ color, fontSize: 24 }}>🤖</ThemedText>,
+          title: 'Chat',
+          tabBarIcon: ({ color, focused }) => (
+            <View style={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: iconSize + 12,
+              height: iconSize + 12,
+              borderRadius: (iconSize + 12) / 2,
+              backgroundColor: focused ? color + '15' : 'transparent',
+            }}>
+              <IconSymbol 
+                name={focused ? 'message.fill' : 'message'} 
+                size={iconSize} 
+                color={color} 
+              />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="explore"
+        options={{
+          href: null, // Hide this tab
         }}
       />
     </Tabs>
