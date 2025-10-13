@@ -30,7 +30,7 @@ class FaceRecognitionService {
   constructor() {
     // Use laptop's IP address for React Native to connect to the backend
     // Change this IP if your laptop's IP changes
-    this.baseUrl = 'http://10.102.97.1:8000';
+    this.baseUrl = 'http://10.23.83.1:8000';
     this.timeout = 30000; // 30 seconds
   }
 
